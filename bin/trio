@@ -1,8 +1,9 @@
 #!/usr/bin/env sh
-# trio for macOS / Linux (needs PowerShell 7: pwsh). Follows links, so it can be linked into a folder on your PATH.
+# trio for macOS / Linux (needs PowerShell 7: pwsh) and for Git Bash on Windows, which Claude Code uses. Follows links, so it can be linked into a folder on your PATH.
 self=$0
 while [ -L "$self" ]; do
   link=$(readlink "$self")
   case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
 done
-exec pwsh -NoProfile -File "$(dirname "$self")/../trio.ps1" "$@"
+ps=pwsh; command -v pwsh >/dev/null 2>&1 || ps=powershell.exe   # Windows without PowerShell 7
+exec "$ps" -NoProfile -ExecutionPolicy Bypass -File "$(dirname "$self")/../trio.ps1" "$@"

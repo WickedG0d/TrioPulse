@@ -3,11 +3,16 @@
 [![tests](https://github.com/WickedG0d/TrioPulse/actions/workflows/tests.yml/badge.svg)](https://github.com/WickedG0d/TrioPulse/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Claude leads. Codex advises. Antigravity does the work.** TrioPulse is a multi-agent orchestrator for the terminal. It lets Claude Code hand work to OpenAI Codex CLI and Google Antigravity CLI (Gemini) agents that run in parallel in tmux panes, on Windows first. Every agent runs in its own terminal pane, so you can watch it think, and one live board shows who is running, how much quota is left and which models each tool offers right now.
+**Claude leads. Codex advises. Antigravity does the work.** TrioPulse is a multi-agent orchestrator for the terminal. It lets Claude Code hand work to OpenAI Codex CLI and Google Antigravity CLI (Gemini) agents that run in parallel in tmux panes. It runs natively on Windows, with no WSL, and it won't start an agent on a plan that is nearly used up. Every agent runs in its own terminal pane, so you can watch it think, and one live board shows who is running, how much quota is left and which models each tool offers right now.
 
 [Features](#features) · [Requirements](#requirements) · [Install](#install) · [Quick start](#quick-start) · [Commands](#commands) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [FAQ](#faq)
 
 **New here? Follow the [step-by-step how-to](HOWTO.md).**
+
+![TrioPulse board showing Claude Code, Codex and Antigravity limits, models and running agents](docs/triopulse.png)
+
+<details>
+<summary>The board as text</summary>
 
 ```
   TrioPulse  ·  my-app  ·  session trio-my-app   21:23:12
@@ -32,6 +37,8 @@
     ✗ docs            agy   gemini-helium-low         failed     0.6m    9.4k        20:41
     38 older hidden, 112 archived  (trio clean tidies up; names keep their memory)
 ```
+
+</details>
 
 ## Why
 
@@ -101,6 +108,15 @@ The installer checks what you have, then asks before each change:
 Pass `-Yes` to accept both. Run `trio doctor` at any time to check your tools again. Keep the cloned folder: `trio` runs from it.
 
 On macOS or Linux, link `bin/trio` into a folder on your PATH.
+
+### As a Claude Code plugin
+
+You can add the skill and the `trio` command from inside Claude Code instead. You still need the [requirements](#requirements) above, and `trio` is then available to Claude but not in your own terminal.
+
+```text
+/plugin marketplace add WickedG0d/TrioPulse
+/plugin install triopulse@triopulse
+```
 
 ### On a second machine
 
@@ -223,6 +239,8 @@ powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1
 ```
 
 The tests use stand-ins for the CLIs, so they spend no quota. They run on GitHub for every push. `trio doctor` covers the other half: whether the real CLIs on your machine still answer in a format trio can read.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to report a problem or send a change.
 
 ## Origin
 

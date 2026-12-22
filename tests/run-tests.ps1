@@ -40,6 +40,11 @@ try {
         $bin = Join-Path $root 'bin'
         $o = & (Join-Path $bin 'trio.cmd') help | Out-String
         Check 'the trio command works and no script policy can block it' ($o -match 'trio start' -and -not (Get-ChildItem $bin -Filter *.ps1)) $o
+        $bash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
+        if (Test-Path $bash) {
+            $o = & $bash ((Join-Path $bin 'trio') -replace '\\', '/') help 2>&1 | Out-String
+            Check 'trio works from Git Bash, which Claude Code uses' ($o -match 'trio start') $o
+        }
     }
 
     Write-Host 'Reading the CLIs'

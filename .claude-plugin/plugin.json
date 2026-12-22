@@ -1,0 +1,10 @@
+{
+  "name": "triopulse",
+  "version": "1.0.0",
+  "description": "Lets Claude Code delegate work to OpenAI Codex CLI and Google Antigravity (Gemini) agents in parallel tmux panes, with live quota limits.",
+  "author": { "name": "WickedG0d", "url": "https://github.com/WickedG0d" },
+  "homepage": "https://github.com/WickedG0d/TrioPulse",
+  "repository": "https://github.com/WickedG0d/TrioPulse",
+  "license": "MIT",
+  "keywords": ["codex", "antigravity", "gemini", "multi-agent", "agent-orchestration", "tmux", "windows"]
+}
