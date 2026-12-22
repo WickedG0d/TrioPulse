@@ -10,6 +10,6 @@ if ($all -like '-p /usage*') {
 }
 Add-Content (Join-Path $env:FAKE_DIR 'agy-args.txt') $all
 '{"event":"init","conversation_id":"conv-agy-1","init":{"model":"gemini-helium-high"}}'
-if ($env:FAKE_DENIED) { '{"event":"result","result":{"status":"SUCCESS","response":"","duration_seconds":1,"usage":{"total_tokens":10},"denied_actions":[{"action":"mcp","display_name":"McpTool"}]}}'; exit 0 }
+if ($env:FAKE_DENIED -eq 'always' -or ($env:FAKE_DENIED -eq 'once' -and $all -notlike '*--conversation*')) { '{"event":"result","result":{"status":"SUCCESS","response":"","duration_seconds":1,"usage":{"total_tokens":10},"denied_actions":[{"action":"mcp","display_name":"McpTool"}]}}'; exit 0 }
 '{"event":"result","result":{"conversation_id":"conv-agy-1","status":"SUCCESS","response":"## Result\nPLUM\n\n## Memory\nnotes live in notes.txt\n","duration_seconds":1.5,"usage":{"total_tokens":1200}}}'
 exit 0

@@ -39,40 +39,46 @@ Add-Content $log ($NL + "===== run $(Get-Date -Format s) =====")
 
 $ok = $false
 if ($a.role -eq 'agy') {
-    $argv = @('-p', $prompt, '--output-format', 'stream-json', '--print-timeout', '0s')
-    if ($a.model) { $argv += @('--model', $a.model) }
-    if ($a.mode) { $argv += @('--mode', $a.mode) }
-    if ($a.resume -and $a.conversation_id) { $argv += @('--conversation', $a.conversation_id) }
-    $final = $null; $script:events = 0; $script:denied = ''
-    agy @argv 2>&1 | ForEach-Object {
-        $line = "$_"
-        Add-Content -Path $log -Value $line
-        try { $e = $line | ConvertFrom-Json -ErrorAction Stop } catch { Write-Host $line -ForegroundColor DarkGray; return }
-        if ($e.event) { $script:events++ }
-        switch ($e.event) {
-            'init' { $a.conversation_id = $e.conversation_id; Save-Agent }
-            'step_update' {
-                $s = $e.step_update
-                if ($s.step_type -eq 'tool' -and $s.state -eq 'ACTIVE') {
-                    $p = ''; if ($s.tool_info -and $s.tool_info.parameters) { $p = Short (($s.tool_info.parameters | ConvertTo-Json -Compress -Depth 3)) }
-                    Write-Host ''
-                    Write-Host "> $($s.tool_name) " -ForegroundColor Yellow -NoNewline
-                    Write-Host $p -ForegroundColor DarkGray
-                } elseif ($s.step_type -eq 'agent_response' -and $s.text_delta) {
-                    Write-Host -NoNewline $s.text_delta
+    # A denied tool ends an agy run with no answer, often after the work is done: resume once and ask it to finish without that tool
+    foreach ($attempt in 1, 2) {
+        $argv = @('-p', $prompt, '--output-format', 'stream-json', '--print-timeout', '0s')
+        if ($a.model) { $argv += @('--model', $a.model) }
+        if ($a.mode) { $argv += @('--mode', $a.mode) }
+        if (($a.resume -or $attempt -gt 1) -and $a.conversation_id) { $argv += @('--conversation', $a.conversation_id) }
+        $final = $null; $script:events = 0; $script:denied = ''
+        agy @argv 2>&1 | ForEach-Object {
+            $line = "$_"
+            Add-Content -Path $log -Value $line
+            try { $e = $line | ConvertFrom-Json -ErrorAction Stop } catch { Write-Host $line -ForegroundColor DarkGray; return }
+            if ($e.event) { $script:events++ }
+            switch ($e.event) {
+                'init' { $a.conversation_id = $e.conversation_id; Save-Agent }
+                'step_update' {
+                    $s = $e.step_update
+                    if ($s.step_type -eq 'tool' -and $s.state -eq 'ACTIVE') {
+                        $p = ''; if ($s.tool_info -and $s.tool_info.parameters) { $p = Short (($s.tool_info.parameters | ConvertTo-Json -Compress -Depth 3)) }
+                        Write-Host ''
+                        Write-Host "> $($s.tool_name) " -ForegroundColor Yellow -NoNewline
+                        Write-Host $p -ForegroundColor DarkGray
+                    } elseif ($s.step_type -eq 'agent_response' -and $s.text_delta) {
+                        Write-Host -NoNewline $s.text_delta
+                    }
                 }
+                'result' {
+                    $r = $e.result; $final = $r.response
+                    $script:denied = @($r.denied_actions | Where-Object { $_ } | ForEach-Object { $_.display_name }) -join ', '
+                    if ($r.conversation_id) { $a.conversation_id = $r.conversation_id }
+                    if ($r.usage) { $a.tokens = [int]$a.tokens + [int]$r.usage.total_tokens }
+                    $script:ok = ($r.status -eq 'SUCCESS')
+                    Write-Host ''
+                    Write-Host "=== $($r.status) in $([math]::Round($r.duration_seconds))s, $($r.usage.total_tokens) tokens" -ForegroundColor Green
+                }
+                default { }
             }
-            'result' {
-                $r = $e.result; $final = $r.response
-                $script:denied = @($r.denied_actions | Where-Object { $_ } | ForEach-Object { $_.display_name }) -join ', '
-                if ($r.conversation_id) { $a.conversation_id = $r.conversation_id }
-                if ($r.usage) { $a.tokens = [int]$a.tokens + [int]$r.usage.total_tokens }
-                $script:ok = ($r.status -eq 'SUCCESS')
-                Write-Host ''
-                Write-Host "=== $($r.status) in $([math]::Round($r.duration_seconds))s, $($r.usage.total_tokens) tokens" -ForegroundColor Green
-            }
-            default { }
         }
+        if ($final -or -not $script:denied -or -not $a.conversation_id -or $attempt -eq 2) { break }
+        Write-Host "=== agy was denied: $($script:denied). Resuming once without it" -ForegroundColor Yellow
+        $prompt = 'Your last tool call was denied because nobody is present to approve it. That is final: do not run commands or call that tool again. Finish what you can with your file tools, then write your final message in the required sections. Say what you could not run, so the lead can run it.'
     }
     if ($final) { Set-Content -Path $resultFile -Value $final -Encoding UTF8 }
     # agy reports SUCCESS even when a denied tool left it with no answer: that is a failed run

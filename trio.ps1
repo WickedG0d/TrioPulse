@@ -411,6 +411,9 @@ function Start-Agent {
     if ($cwd -ne $Proj) { $where += " It is your own git worktree on branch trio/$Name; change files only there." }
     $roleText = 'Antigravity worker'; if ($Role -eq 'codex') { $roleText = 'Codex advisor' }
     $shown = $agentModel; if (-not $shown) { $shown = 'codex default' }
+    # headless agy denies every shell command outside auto mode, and a denial ends the run; this goes last so it wins over the task
+    $limits = ''
+    if ($Role -eq 'agy' -and $Mode -ne 'auto') { $limits = "## No shell in this run`nDo not run any command, not even to check a version or run your tests, whatever the task says. It would be denied and end your run. Use only your tools for reading, searching and writing files. Under Result, list the commands the lead should run to check your work." }
     $body = @"
 $(Get-Content $headerFile -Raw)
 
@@ -425,6 +428,8 @@ $(Get-Content $memFile -Raw)
 
 ## Your task
 $taskText
+
+$limits
 "@
     Set-Content -Path $briefFile -Value $body -Encoding UTF8
 

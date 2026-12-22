@@ -24,7 +24,7 @@ Every agy run costs about 20k tokens before the work starts, plus your own token
 
 ## Workflow
 1. Run `trio status` to see limits, models and who is running. Don't start big batches when the agy 5h bar is low.
-2. Write each brief to a file (not an inline -Task string). State the goal, the exact files in scope, what "done" means, and whether the worker may run commands.
+2. Write each brief to a file (not an inline -Task string). State the goal, the exact files in scope, and what "done" means. Workers can't run commands (only `-Mode auto` allows that), so don't ask them to run tests: run those yourself afterwards.
 3. Spawn: `trio spawn -Name <speciality> -Brief <file> [-Mode plan|accept-edits] [-Effort low|medium|high|xhigh] [-Worktree]`
    - Leave `-Effort` out for normal work: it defaults to low for `-Mode plan`, medium for edits and high for the advisor. Raise it only for hard problems.
    - Name agents by speciality (`trace`, `ui`, `tests`): each name keeps its own memory.

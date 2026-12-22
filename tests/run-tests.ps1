@@ -64,6 +64,8 @@ try {
     Trio models -Refresh
     Trio spawn -Name trace -Task 'find the word'
     Check 'spawn picks the best model at medium effort' ((Agent trace).state -eq 'queued' -and (Agent trace).model -eq 'gemini-helium-medium') $out
+    $brief = { param($n) Get-Content (Agent $n).briefFile -Raw }
+    Check 'workers are told they have no shell' ((& $brief trace) -match 'No shell in this run') ''
     Trio spawn -Name trace -Task again
     Check 'a running name cannot be spawned twice' ($out -match 'still running') $out
     $pane = Run-Pane
@@ -73,7 +75,9 @@ try {
     Check 'memory is saved' ((Get-Content (Join-Path $state 'memory/trace.md') -Raw).Trim() -eq 'notes live in notes.txt') ''
     Trio spawn -Name trace -Resume -Task more; $pane = Run-Pane
     Check 'resume continues the conversation' ((Get-Content (Join-Path $tmp 'agy-args.txt') -Tail 1) -match '--conversation conv-agy-1') $pane
-    $env:FAKE_DENIED = '1'; Trio spawn -Name denied -Task x; $pane = Run-Pane; $env:FAKE_DENIED = $null
+    $env:FAKE_DENIED = 'once'; Trio spawn -Name recovers -Task x; $pane = Run-Pane
+    Check 'a worker recovers from one denied tool' ((Agent recovers).state -eq 'done' -and (Agent recovers).tokens -eq 1210) $pane
+    $env:FAKE_DENIED = 'always'; Trio spawn -Name denied -Task x; $pane = Run-Pane; $env:FAKE_DENIED = $null
     Check 'a denied run fails and names the tool' ((Agent denied).state -eq 'failed' -and $pane -match 'denied: McpTool') $pane
     $env:FAKE_BROKEN = '1'; Trio spawn -Name broken -Task x; $pane = Run-Pane; $env:FAKE_BROKEN = $null
     Check 'an unreadable run fails and says why' ((Agent broken).state -eq 'failed' -and $pane -match 'trio doctor') $pane

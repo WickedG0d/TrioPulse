@@ -209,7 +209,7 @@ To replace the rules every agent gets, put your own `brief-header.md` in `<proje
 | Problem | What to do |
 |---|---|
 | `trio` is not recognized | Open a new terminal. If that fails, run `install.ps1` again |
-| A worker shows **failed** with no answer | Headless agy denies tools that need approval, including shell commands and MCP tools, and that ends the run. The pane names what was denied. Check `.trio/logs/<name>.log`, then brief it to use only file tools, or pass `-Mode accept-edits` or `auto` |
+| A worker shows **failed** with no answer | Headless agy denies tools that need approval, including shell commands and MCP tools, and that ends the run. The pane names what was denied. Trio tells workers this and resumes once after a denial. If it still fails, check `.trio/logs/<name>.log`. Only `-Mode auto` lets a worker run commands |
 | Models, limits or results stop working after a CLI update | Run `trio doctor`. It says which CLI's output trio can no longer read |
 | The board stays empty while Claude works | Claude is doing the work itself or using its built-in subagents, which the board can't show. Start Claude with `trio start`, which tells it to use trio, or say "use trio workers" |
 | An agent shows **lost** | Its pane was closed, by hand or by a restart. Spawn it again, with `-Resume` to continue |
