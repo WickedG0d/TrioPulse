@@ -11,14 +11,21 @@ Write-Host ''
 Write-Host ''
 
 if ($env:OS -eq 'Windows_NT') {
-    $userPath = "$([Environment]::GetEnvironmentVariable('Path', 'User'))"   # may be unset
-    if (($userPath -split ';') -contains $here) { Write-Host "  trio is already on your PATH." -ForegroundColor Green }
-    elseif (Ask "  Add $here to your user PATH so 'trio' works everywhere?") {
-        [Environment]::SetEnvironmentVariable('Path', ($userPath.TrimEnd(';') + ';' + $here).TrimStart(';'), 'User')
+    # Only bin goes on PATH: PowerShell would pick trio.ps1 over trio.cmd, and Windows blocks scripts by default.
+    $bin = Join-Path $here 'bin'
+    # Read and write the raw registry value, so entries like %USERPROFILE%\... stay as they are.
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    $entries = @("$($key.GetValue('Path', '', 'DoNotExpandEnvironmentNames'))" -split ';' | Where-Object { $_ })
+    if ($entries -contains $bin -and $entries -notcontains $here) { Write-Host '  trio is already on your PATH.' -ForegroundColor Green }
+    elseif (Ask "  Add $bin to your user PATH so 'trio' works everywhere?") {
+        $entries = @($entries | Where-Object { $_ -ne $here -and $_ -ne $bin }) + $bin   # older installs added the main folder
+        $key.SetValue('Path', ($entries -join ';'), 'ExpandString')
+        [Environment]::SetEnvironmentVariable('TRIO_INSTALL_PING', $null, 'User')   # tells Windows that the environment changed
         Write-Host '  Added. Open a new terminal to use it.' -ForegroundColor Green
     }
+    $key.Close()
 } else {
-    Write-Host "  macOS / Linux: chmod +x '$here/trio' and link it into a folder on your PATH." -ForegroundColor Yellow
+    Write-Host "  macOS / Linux: link '$here/bin/trio' into a folder on your PATH." -ForegroundColor Yellow
 }
 
 $skillSrc = Join-Path $here 'skills\triopulse'

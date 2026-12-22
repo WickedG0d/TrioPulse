@@ -95,12 +95,12 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 The installer checks what you have, then asks before each change:
 
-1. Adding this folder to your user PATH, so `trio` works everywhere. Open a new terminal afterwards.
+1. Adding its `bin` folder to your user PATH, so `trio` works everywhere. Open a new terminal afterwards.
 2. Copying the Claude Code skill to `~/.claude/skills/triopulse`, so Claude knows how to delegate.
 
 Pass `-Yes` to accept both. Run `trio doctor` at any time to check your tools again. Keep the cloned folder: `trio` runs from it.
 
-On macOS or Linux, link the `trio` file into a folder on your PATH.
+On macOS or Linux, link `bin/trio` into a folder on your PATH.
 
 ### On a second machine
 

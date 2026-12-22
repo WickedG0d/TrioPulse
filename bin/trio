@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+# trio for macOS / Linux (needs PowerShell 7: pwsh). Follows links, so it can be linked into a folder on your PATH.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+done
+exec pwsh -NoProfile -File "$(dirname "$self")/../trio.ps1" "$@"

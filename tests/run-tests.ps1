@@ -36,6 +36,12 @@ try {
     $day = Join-Path $env:CODEX_HOME 'sessions/2029/12/31'; New-Item -ItemType Directory -Force $day | Out-Null
     Set-Content (Join-Path $day 's.jsonl') '{"timestamp":"2029-12-31T10:00:00Z","payload":{"rate_limits":{"primary":{"used_percent":25,"window_minutes":300,"resets_at":1893474000},"secondary":{"used_percent":40,"window_minutes":10080,"resets_at":1893819600}}}}'
 
+    if ($env:OS -eq 'Windows_NT') {
+        $bin = Join-Path $root 'bin'
+        $o = & (Join-Path $bin 'trio.cmd') help | Out-String
+        Check 'the trio command works and no script policy can block it' ($o -match 'trio start' -and -not (Get-ChildItem $bin -Filter *.ps1)) $o
+    }
+
     Write-Host 'Reading the CLIs'
     Trio doctor
     Check 'doctor reads models and limits' ($out -match 'agy models\s+4 found' -and $out -match 'agy limits\s+2 found' -and $out -match 'codex models\s+2 found' -and $out -match 'codex limits\s+2 found') $out
