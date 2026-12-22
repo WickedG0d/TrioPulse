@@ -6,6 +6,7 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $NL = [Environment]::NewLine
 $State = Split-Path -Parent (Split-Path -Parent $AgentFile)
 $a = [IO.File]::ReadAllText($AgentFile) | ConvertFrom-Json
+$tokensBefore = [int]$a.tokens
 $Name = $a.name
 
 # The runner owns these fields; everything else (the pane id trio writes after opening the pane) is kept from the file.
@@ -120,5 +121,8 @@ if (Test-Path $resultFile) {
 
 if ($ok) { $a.state = 'done' } else { $a.state = 'failed' }
 $a.finished = (Get-Date).ToString('s'); Save-Agent
+# one line per run for "trio stats"; retry, as another agent may be writing
+$run = [ordered]@{ at = $a.finished; name = $Name; role = $a.role; model = $a.model; effort = $a.effort; state = $a.state; tokens = [int]$a.tokens - $tokensBefore; minutes = [math]::Round(((Get-Date) - [datetime]$a.started).TotalMinutes, 2) } | ConvertTo-Json -Compress
+for ($i = 0; $i -lt 20; $i++) { try { [IO.File]::AppendAllText((Join-Path $State 'history.jsonl'), $run + $NL); break } catch { Start-Sleep -Milliseconds 100 } }
 $color = 'Red'; if ($ok) { $color = 'Green' }
 Write-Host "=== $Name $($a.state). Result: $resultFile   (this pane closes itself later; trio clean closes it now)" -ForegroundColor $color

@@ -11,9 +11,9 @@ $tmp = Join-Path ([IO.Path]::GetTempPath()) "trio tests $PID"   # the space is d
 $proj = Join-Path $tmp 'my app'
 $state = Join-Path $proj '.trio'
 New-Item -ItemType Directory -Force $proj | Out-Null
-$saved = @{}; foreach ($k in 'PATH', 'FAKE_DIR', 'FAKE_BROKEN', 'FAKE_DENIED', 'CODEX_HOME', 'TRIO_PROJECT') { $saved[$k] = [Environment]::GetEnvironmentVariable($k) }
+$saved = @{}; foreach ($k in 'PATH', 'FAKE_DIR', 'FAKE_BROKEN', 'FAKE_DENIED', 'FAKE_LEFT', 'CODEX_HOME', 'TRIO_PROJECT') { $saved[$k] = [Environment]::GetEnvironmentVariable($k) }
 $env:PATH = (Join-Path $PSScriptRoot 'fakes') + $sep + $env:PATH
-$env:FAKE_DIR = $tmp; $env:FAKE_BROKEN = $null; $env:FAKE_DENIED = $null; $env:CODEX_HOME = Join-Path $tmp 'codex'; $env:TRIO_PROJECT = $proj
+$env:FAKE_DIR = $tmp; $env:FAKE_BROKEN = $null; $env:FAKE_DENIED = $null; $env:FAKE_LEFT = $null; $env:CODEX_HOME = Join-Path $tmp 'codex'; $env:TRIO_PROJECT = $proj
 
 $script:pass = 0; $script:fail = 0
 function Check([string]$what, [bool]$ok, $got) {
@@ -38,7 +38,7 @@ try {
 
     Write-Host 'Reading the CLIs'
     Trio doctor
-    Check 'doctor reads models and limits' ($out -match 'agy models\s+3 found' -and $out -match 'agy limits\s+2 found' -and $out -match 'codex models\s+2 found' -and $out -match 'codex limits\s+2 found') $out
+    Check 'doctor reads models and limits' ($out -match 'agy models\s+4 found' -and $out -match 'agy limits\s+2 found' -and $out -match 'codex models\s+2 found' -and $out -match 'codex limits\s+2 found') $out
     $m = Get-Content (Join-Path $state 'models.json') -Raw | ConvertFrom-Json
     Check 'models are parsed, hidden ones dropped' ("$($m.agy[0]) $($m.codex -join ',') $($m.claude[0])" -eq 'gemini-helium-high gpt-a,gpt-b fable') ($m | ConvertTo-Json)
     Trio usage
@@ -49,7 +49,7 @@ try {
     Write-Host 'Running agents'
     Trio models -Refresh
     Trio spawn -Name trace -Task 'find the word'
-    Check 'spawn queues the agent with the best model' ((Agent trace).state -eq 'queued' -and (Agent trace).model -eq 'gemini-helium-high') $out
+    Check 'spawn picks the best model at medium effort' ((Agent trace).state -eq 'queued' -and (Agent trace).model -eq 'gemini-helium-medium') $out
     Trio spawn -Name trace -Task again
     Check 'a running name cannot be spawned twice' ($out -match 'still running') $out
     $pane = Run-Pane
@@ -67,6 +67,29 @@ try {
     Check 'advisor runs read-only' ((Agent advisor).state -eq 'done' -and (Agent advisor).tokens -eq 1234 -and (Get-Content (Join-Path $tmp 'codex-args.txt') -Tail 1) -match '-s read-only') $pane
     Trio spawn -Name advisor -Role agy -Resume -Task x; $pane = Run-Pane
     Check 'agy does not resume a codex conversation' ((Get-Content (Join-Path $tmp 'agy-args.txt') -Tail 1) -notmatch '--conversation') $pane
+
+    Write-Host 'Saving quota'
+    Trio spawn -Name finder -Mode plan -Task x; $pane = Run-Pane
+    Check 'plan mode defaults to low effort' ((Agent finder).model -eq 'gemini-helium-low') $out
+    Trio spawn -Name hard -Mode plan -Effort high -Task x; $pane = Run-Pane
+    Check '-Effort still wins' ((Agent hard).model -eq 'gemini-helium-high') $out
+    Check 'advisor defaults to high effort' ((Get-Content (Join-Path $tmp 'codex-args.txt') -Tail 1) -match 'model_reasoning_effort=high') ''
+    $long = "## Result`n" + ((1..60 | ForEach-Object { "line $_" }) -join "`n") + "`n`n## Memory`nsecret note"
+    Set-Content (Join-Path $state 'results/hard.md') $long
+    Trio result -Name hard
+    Check 'result is shortened and leaves out memory' ($out -match 'line 29' -and $out -notmatch 'line 30' -and $out -match '31 more lines' -and $out -notmatch 'secret') $out
+    Trio result -Name hard -Full
+    Check '-Full prints everything' ($out -match 'line 60' -and $out -match 'secret note') $out
+    $env:FAKE_LEFT = '0.10'; Trio usage
+    Trio spawn -Name guarded -Task x
+    Check 'a low limit blocks new workers' ($out -match 'only 10\s?%' -and -not (Test-Path (AgentPath guarded))) $out
+    Trio ask -Name second -Task x; $pane = Run-Pane
+    Check 'agy running low does not block codex' ((Agent second).state -eq 'done') $out
+    Trio spawn -Name guarded -Force -Task x; $pane = Run-Pane
+    Check '-Force overrides the guard' ((Agent guarded).state -eq 'done') $out
+    $env:FAKE_LEFT = $null; Trio usage
+    Trio stats
+    Check 'stats count runs, failures and tokens' ($out -match 'trace\s+agy\s+2\s+0\s+0\s?%\s+2[.,]4k\s+1[.,]2k' -and $out -match 'broken\s+agy\s+1\s+1\s+100\s?%') $out
 
     Write-Host 'Lost agents'
     $old = (Get-Date).AddMinutes(-5).ToString('s')

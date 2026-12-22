@@ -7,13 +7,13 @@ Run "trio help" for the command list.
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('start', 'spawn', 'ask', 'board', 'attach', 'status', 'wait', 'result', 'stop', 'clean', 'usage', 'models', 'doctor', 'help', '_limits')]
+    [ValidateSet('start', 'spawn', 'ask', 'board', 'attach', 'status', 'wait', 'result', 'stop', 'clean', 'stats', 'usage', 'models', 'doctor', 'help', '_limits')]
     [string]$Command = 'help',
     [string]$Name,
     [ValidateSet('agy', 'codex')][string]$Role = 'agy',
     [string]$Task,
     [string]$Brief,
-    [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')][string]$Effort = 'high',
+    [ValidateSet('', 'low', 'medium', 'high', 'xhigh', 'max')][string]$Effort = '',
     [string]$Model,
     [ValidateSet('', 'plan', 'accept-edits', 'auto')][string]$Mode = '',
     [ValidateSet('read-only', 'workspace-write')][string]$Sandbox = 'read-only',
@@ -23,6 +23,8 @@ param(
     [switch]$All,
     [switch]$Refresh,
     [switch]$NoClaude,
+    [switch]$Force,
+    [switch]$Full,
     [string[]]$Names,
     [int]$TimeoutMin = 60,
     [double]$OlderThanHours = 0,
@@ -79,6 +81,11 @@ $Cfg = @{
     limitsRefreshSeconds = 120
     codexModel           = ''
     agyModels            = @('gemini-helium-{effort}', 'gemini-4-hydrogen-{effort}')
+    effortPlan           = 'low'
+    effortWork           = 'medium'
+    effortAdvisor        = 'high'
+    minLimitPercent      = 15
+    resultLines          = 30
     claudeDir            = ''
     worktreeRoot         = ''
 }
@@ -263,6 +270,53 @@ function Update-Limits {
     Write-Json (Join-Path $State 'limits.json') ([ordered]@{ at = (Get-Date).ToString('s'); rows = $rows })
 }
 function Get-Limits { Read-Json (Join-Path $State 'limits.json') }
+# Refuses to start an agent when its plan is nearly used up. Unknown limits never block.
+function Assert-Quota([string]$tool, [string]$modelName) {
+    $min = [double]$Cfg.minLimitPercent
+    if ($Force -or $min -le 0) { return }
+    $l = Get-Limits
+    if (-not $l -or ((Get-Date) - [datetime]$l.at).TotalMinutes -gt 10) { Update-Limits; $l = Get-Limits }
+    $rows = @($l.rows | Where-Object { $_ -and $_.tool -eq $tool })
+    # agy has a quota per model family: "gemini-..." uses the "Gemini Models" group
+    $family = ($modelName -split '-')[0]
+    if ($family) { $own = @($rows | Where-Object { $_.group -like "*$family*" }); if ($own.Count) { $rows = $own } }
+    $low = @($rows | Where-Object { [datetime]$_.reset -gt (Get-Date) -and ([double]$_.left * 100) -lt $min } | Sort-Object { [double]$_.left })
+    if ($low.Count) {
+        $x = $low[0]
+        throw ('{0} has only {1:P0} of its {2} limit left (resets {3}). Not started: wait, do it yourself, or pass -Force. The floor is minLimitPercent ({4}) in config.json' -f $tool, [double]$x.left, $x.window, (Format-When $x.reset), $min)
+    }
+}
+
+# ---------- history ----------
+# One line per finished run; "trio stats" adds them up. The runner writes its own line when it ends.
+function Get-HistoryFile { Join-Path $State 'history.jsonl' }
+function Add-History($a) {
+    $mins = 0; if ($a.started) { $mins = [math]::Round(((Get-Date) - [datetime]$a.started).TotalMinutes, 2) }
+    $line = [ordered]@{ at = (Get-Date).ToString('s'); name = $a.name; role = $a.role; model = $a.model; effort = $a.effort; state = $a.state; tokens = 0; minutes = $mins } | ConvertTo-Json -Compress
+    for ($i = 0; $i -lt 20; $i++) { try { [IO.File]::AppendAllText((Get-HistoryFile), $line + $NL); return } catch { Start-Sleep -Milliseconds 100 } }
+}
+function Show-Stats {
+    $f = Get-HistoryFile
+    $runs = @(); if (Test-Path $f) { $runs = @(Get-Content $f | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ }) }
+    if (-not $runs.Count) { 'No finished runs recorded yet.'; return }
+    $fmt = '  {0,-16} {1,-6} {2,5} {3,7} {4,8} {5,9} {6,9} {7,8}'
+    $row = {
+        param($label, $role, $g)
+        $bad = @($g | Where-Object { $_.state -in 'failed', 'lost' })
+        $tok = [double]($g | Measure-Object tokens -Sum).Sum
+        $fmt -f $label, $role, $g.Count, $bad.Count, ('{0:P0}' -f ($bad.Count / $g.Count)), (Format-Tokens $tok), (Format-Tokens ($tok / $g.Count)), ('{0:0.0}m' -f ($g | Measure-Object minutes -Average).Average)
+    }
+    $fmt -f 'agent', 'tool', 'runs', 'failed', 'fail %', 'tokens', 'per run', 'avg time'
+    $groups = @($runs | Group-Object name, role | Sort-Object { ($_.Group | Measure-Object tokens -Sum).Sum } -Descending)
+    foreach ($g in $groups) { & $row $g.Group[0].name $g.Group[0].role @($g.Group) }
+    & $row 'TOTAL' '' $runs
+    $wasted = [double](@($runs | Where-Object { $_.state -eq 'failed' }) | Measure-Object tokens -Sum).Sum
+    if ($wasted) { "  $(Format-Tokens $wasted) tokens went to failed runs. Their logs say why: .trio\logs" }
+    foreach ($g in $groups) {
+        $ok = @($g.Group | Where-Object { $_.role -eq 'agy' -and $_.state -eq 'done' })
+        if ($ok.Count -and ($ok | Measure-Object tokens -Average).Average -lt 35000) { "  $($g.Group[0].name): small runs. Most of an agy run under 35k tokens is startup cost, so put more work in each brief." }
+    }
+}
 
 # ---------- cleanup ----------
 # Closes the panes of finished agents and moves old records to .trio/archive, so the board stays short.
@@ -281,7 +335,7 @@ function Update-Lost {
         $f = Get-AgentFile $a.name
         $since = (Get-Item $f).LastWriteTime; if ($a.started) { $since = [datetime]$a.started }
         if (((Get-Date) - $since).TotalMinutes -le 1) { continue }
-        $a.state = 'lost'; $a.finished = (Get-Date).ToString('s'); $a.pane = $null; Write-Json $f $a; $lost++
+        $a.state = 'lost'; $a.finished = (Get-Date).ToString('s'); $a.pane = $null; Write-Json $f $a; Add-History $a; $lost++
     }
     return $lost
 }
@@ -329,6 +383,8 @@ function Start-Agent {
     if (-not $Name) { throw '-Name is required (name agents by speciality, e.g. ui, trace, tests: each name keeps its own memory)' }
     if ($Name -notmatch '^[\w.-]+$') { throw '-Name may hold only letters, digits, dot, dash and underscore' }
     if (-not $Task -and -not $Brief) { throw 'Give -Task "..." or -Brief path.md' }
+    # searching needs less thinking than editing, and advice needs the most
+    if (-not $Effort) { if ($Role -eq 'codex') { $Effort = $Cfg.effortAdvisor } elseif ($Mode -eq 'plan') { $Effort = $Cfg.effortPlan } else { $Effort = $Cfg.effortWork } }
     Invoke-Clean
     $old = Get-Agent $Name
     if ($old -and (Is-Live $old)) { throw "$Name is still running (trio stop -Name $Name)" }
@@ -341,6 +397,7 @@ function Start-Agent {
 
     if ($Model) { $agentModel = $Model } elseif ($Role -eq 'codex') { $agentModel = Resolve-CodexModel } else { $agentModel = Resolve-AgyModel $Effort }
     if ($Role -eq 'agy' -and -not $agentModel) { throw 'No agy model found: run "agy models" and pass -Model' }
+    Assert-Quota $Role $agentModel
 
     $cwd = $Proj
     if ($Worktree) { $cwd = New-Worktree $Name }
@@ -448,7 +505,7 @@ function Show-Models {
         if ($ver) { W "   v$ver" 'DarkGray' -n }
         W ''
     }
-    $d = '    default worker ' + (Resolve-AgyModel 'high')
+    $d = '    default worker ' + (Resolve-AgyModel $Cfg.effortWork)
     $dc = Resolve-CodexModel; if ($dc) { $d += "   advisor $dc" }
     W $d 'DarkCyan'
 }
@@ -554,13 +611,14 @@ TrioPulse  -  Claude leads, Codex advises, Antigravity works. Each agent in its 
   trio spawn -Name ui -Task "..." | -Brief brief.md
              [-Role agy|codex] [-Model m] [-Effort low|medium|high|xhigh|max]
              [-Mode plan|accept-edits|auto] [-Sandbox read-only|workspace-write]
-             [-Worktree] [-Resume]
+             [-Worktree] [-Resume] [-Force]   -Force ignores the low-limit guard
   trio ask   -Task "..." | -Brief brief.md [-Name advisor] [-Resume]   Codex, read-only
   trio wait  -Names ui,tests [-TimeoutMin 60]
-  trio result -Name ui            the agent's final message
+  trio result -Name ui [-Full]    the agent's final message, shortened unless -Full
   trio stop  -Name ui
   trio status                     the board, once
   trio clean [-All] [-OlderThanHours 0]   close finished panes, archive finished agents
+  trio stats                      runs, failures and tokens per agent
   trio usage                      agy and codex limits
   trio models [-Refresh]          models each CLI offers right now
   trio doctor                     check what is installed
@@ -585,6 +643,7 @@ switch ($Command) {
             @($m.$t) | ForEach-Object { "  $_" }
         }
     }
+    'stats' { Show-Stats }
     '_limits' { Update-Limits }
     'usage' {
         Update-Limits
@@ -633,14 +692,22 @@ switch ($Command) {
     'result' {
         if (-not $Name) { throw '-Name is required' }
         $f = Join-Path $State "results\$Name.md"
-        if (Test-Path $f) { Get-Content $f -Raw } else { "No result for $Name yet. Log: " + (Join-Path $State "logs\$Name.log") }
+        if (Test-Path $f) {
+            if ($Full) { Get-Content $f -Raw -Encoding UTF8; return }
+            # the memory section is already saved, and a long answer costs the lead quota to read
+            $text = [regex]::Replace((Get-Content $f -Raw -Encoding UTF8), '(?ms)^##\s*Memory\s*\r?\n.*\z', '').TrimEnd()
+            $lines = @($text -split '\r?\n'); $max = [int]$Cfg.resultLines
+            if ($max -gt 0 -and $lines.Count -gt $max) { $lines[0..($max - 1)]; "... $($lines.Count - $max) more lines: trio result -Name $Name -Full" } else { $lines }
+        } else { "No result for $Name yet. Log: " + (Join-Path $State "logs\$Name.log") }
     }
     'stop' {
         if (-not $Name) { throw '-Name is required' }
         $a = Get-Agent $Name
         if (-not $a) { "no agent named $Name"; return }
+        $wasLive = Is-Live $a
         if ($a.pane) { tmux kill-pane -t $a.pane 2>$null | Out-Null; Retile }
         $a.state = 'stopped'; $a.pane = $null; $a.finished = (Get-Date).ToString('s'); Write-Json (Get-AgentFile $Name) $a
+        if ($wasLive) { Add-History $a }
         "stopped $Name"
     }
     'clean' { Invoke-Clean -Manual }

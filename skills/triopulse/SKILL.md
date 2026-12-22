@@ -11,17 +11,25 @@ You are the lead. Workers do focused legwork; you decide, brief, review and comm
 - **Codex advisor** (`trio ask`): read-only second opinions on design, architecture and approach. Use it sparingly, for decisions that matter.
 - **agy workers** (`trio spawn`): tracing code, focused edits, tests. Cheaper than you, so give them the legwork. Run several in parallel when the tasks are independent.
 
+## Is it worth delegating?
+Every agy run costs about 20k tokens before the work starts, plus your own tokens to brief and review it.
+- **Do it yourself** when it takes a few tool calls: one search, a small edit in one or two files, a quick question.
+- **Batch** small related jobs into one brief for one worker, not one worker each.
+- **Delegate** when the work means reading many files, making repetitive edits or writing a set of tests.
+
 ## Workflow
 1. Run `trio status` to see limits, models and who is running. Don't start big batches when the agy 5h bar is low.
 2. Write each brief to a file (not an inline -Task string). State the goal, the exact files in scope, what "done" means, and whether the worker may run commands.
-3. Spawn: `trio spawn -Name <speciality> -Brief <file> [-Mode plan|accept-edits] [-Effort high|xhigh] [-Worktree]`
+3. Spawn: `trio spawn -Name <speciality> -Brief <file> [-Mode plan|accept-edits] [-Effort low|medium|high|xhigh] [-Worktree]`
+   - Leave `-Effort` out for normal work: it defaults to low for `-Mode plan`, medium for edits and high for the advisor. Raise it only for hard problems.
    - Name agents by speciality (`trace`, `ui`, `tests`): each name keeps its own memory.
    - Use `-Mode plan` for read-only work, and `-Worktree` when two workers edit code at once.
    - Use `-Resume` for a follow-up to the same agent.
+   - If trio refuses because a limit is low, tell the user. Don't pass `-Force` unless they agree.
    - Advisor: `trio ask -Brief <file> [-Effort high]`
-4. Wait: `trio wait -Names a,b -TimeoutMin 30`, then `trio result -Name a`.
-5. **Verify everything yourself.** Read the diff, re-run the tests and checks, and check claims against the code. Workers can be wrong, and headless agy may have been denied shell commands (the run then shows as failed; see `.trio/logs/<name>.log`).
-6. Tell the user what each agent did and what you verified. Run `trio clean` when the board gets long.
+4. Wait: `trio wait -Names a,b -TimeoutMin 30`, then `trio result -Name a`. It is shortened; add `-Full` only when you need the rest. Don't read `.trio/logs` unless a run failed.
+5. **Verify everything yourself.** Start with `git diff --stat`, then read the diffs of the files that matter. Check anything risky in full. Re-run the tests and checks, and check claims against the code. Workers can be wrong, and headless agy may have been denied shell commands (the run then shows as failed; see `.trio/logs/<name>.log`).
+6. Tell the user what each agent did and what you verified. `trio stats` shows runs, failures and tokens per agent. Run `trio clean` when the board gets long.
 
 ## Rules
 - Workers never commit, push, deploy or touch production. You handle those, and only with the user's OK.

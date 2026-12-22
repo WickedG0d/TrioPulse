@@ -4,6 +4,11 @@
   "autoClosePaneMinutes": 30,
   "archiveAfterHours": 72,
   "limitsRefreshSeconds": 120,
+  "effortPlan": "low",
+  "effortWork": "medium",
+  "effortAdvisor": "high",
+  "minLimitPercent": 15,
+  "resultLines": 30,
   "agyModels": [
     "gemini-helium-{effort}",
     "gemini-4-hydrogen-{effort}"

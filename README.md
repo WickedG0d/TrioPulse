@@ -7,6 +7,8 @@
 
 [Features](#features) · [Requirements](#requirements) · [Install](#install) · [Quick start](#quick-start) · [Commands](#commands) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [FAQ](#faq)
 
+**New here? Follow the [step-by-step how-to](HOWTO.md).**
+
 ```
   TrioPulse  ·  my-app  ·  session trio-my-app   21:23:12
 
@@ -19,7 +21,7 @@
     agy     gemini-helium-{low,medium,high,xhigh}  gemini-4-hydrogen-{low,medium,high,xhigh}   v1.6.1
     codex   gpt-6.3-astra  gpt-6.2-astra  gpt-6.2-sol  gpt-6.1-terra  gpt-6.1-sol  +4 more   v0.172.0
     claude  fable  opus  sonnet  haiku   v2.1.353
-    default worker gemini-helium-high   advisor gpt-6.3-astra
+    default worker gemini-helium-medium   advisor gpt-6.3-astra
 
   Running (2) ────────────────────────────────────────────────────────────────
     ● tests           agy   gemini-helium-high        running    4.2m   88.1k  %14
@@ -57,6 +59,13 @@ Workers are plain CLI processes in tmux panes. Nothing is hidden, and you can sc
 - **Memory per name.** Each agent name keeps a memory file that it can rewrite after every task. Name agents by speciality (`trace`, `ui`, `tests`) so what they learn about your codebase carries over.
 - **Team memory.** Every agent reads `.trio/memory/TEAM.md`, the place for facts they all need.
 - **Resume.** `-Resume` continues the agent's last conversation, so it doesn't re-read everything.
+
+**Save quota**
+
+- **Effort that fits the job.** Searches run at low effort, edits at medium and advice at high, unless you pass `-Effort`.
+- **A low-limit guard.** Trio won't start an agent whose plan has under 15% left, unless you pass `-Force`.
+- **Short answers.** Agents are asked for at most 15 lines, and `trio result` shortens anything long, so Claude spends less on reading.
+- **Cost per agent.** `trio stats` shows runs, failures and tokens for each agent, and points out runs too small to be worth it.
 
 **See what's going on**
 
@@ -128,13 +137,14 @@ trio result -Name trace
 |---|---|
 | `trio start [-NoClaude]` | Opens Windows Terminal with Claude, Board and Shell tabs (elsewhere: attaches the board) |
 | `trio attach` | Opens the board in this terminal. `Ctrl+b n` / `p` switch windows, `Ctrl+b d` leaves |
-| `trio spawn -Name n -Task "..." \| -Brief f.md` | Starts a worker. Options: `-Role agy\|codex`, `-Model`, `-Effort low..max`, `-Mode plan\|accept-edits\|auto`, `-Sandbox`, `-Worktree`, `-Resume` |
+| `trio spawn -Name n -Task "..." \| -Brief f.md` | Starts a worker. Options: `-Role agy\|codex`, `-Model`, `-Effort low..max`, `-Mode plan\|accept-edits\|auto`, `-Sandbox`, `-Worktree`, `-Resume`, `-Force` |
 | `trio ask -Task "..."` | Asks the Codex advisor (read-only; name `advisor` unless `-Name`) |
 | `trio wait -Names a,b [-TimeoutMin 60]` | Waits until they finish; exits 2 on timeout |
-| `trio result -Name n` | Prints the agent's final message |
+| `trio result -Name n [-Full]` | Prints the agent's final message, shortened unless `-Full` |
 | `trio stop -Name n` | Kills its pane and marks it stopped |
 | `trio status` | Prints the board once (Claude reads this) |
 | `trio clean [-All] [-OlderThanHours h]` | Closes finished panes and archives finished agents |
+| `trio stats` | Shows runs, failures and tokens per agent |
 | `trio usage` | Prints agy and Codex limits |
 | `trio models [-Refresh]` | Lists the models each CLI offers |
 | `trio doctor` | Checks what's installed, and that trio can still read each CLI's models and limits |
@@ -156,6 +166,11 @@ Copy `config.example.json` to `config.json` next to `trio.ps1` for global settin
 |---|---|---|
 | `agyModels` | `["gemini-helium-{effort}", "gemini-4-hydrogen-{effort}"]` | Worker model preference. The first one the CLI offers wins |
 | `codexModel` | first listed model | Advisor model |
+| `effortPlan` | `low` | Effort for `-Mode plan` workers |
+| `effortWork` | `medium` | Effort for other workers |
+| `effortAdvisor` | `high` | Effort for Codex |
+| `minLimitPercent` | 15 | Don't start an agent when its plan has less than this left. 0 turns it off |
+| `resultLines` | 30 | Lines `trio result` prints without `-Full`. 0 prints them all |
 | `panesPerWindow` | 6 | Panes before a new `agentsN` window opens |
 | `keepFinished` | 6 | Finished agents shown on the board |
 | `autoClosePaneMinutes` | 30 | Finished panes close after this |
@@ -184,6 +199,7 @@ To replace the rules every agent gets, put your own `brief-header.md` in `<proje
 | Codex limits are missing or old | They come from your last Codex session. Run Codex once to refresh them |
 | Claude limits are missing | Claude Code doesn't expose them. Type `/usage` inside Claude |
 | A long `-Task` breaks on quotes | Write it to a file and use `-Brief` |
+| `Not started`: only a few percent left | The low-limit guard. Wait for the reset, or pass `-Force` |
 | A new model isn't listed | Run `trio models -Refresh` |
 
 ## FAQ
