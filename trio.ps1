@@ -137,7 +137,12 @@ function Retile { foreach ($w in Get-AgentWindows) { tmux select-layout -t ($Ses
 # ---------- models ----------
 function Get-Models([switch]$Force) {
     $f = Join-Path $State 'models.json'
-    if (-not $Force -and (Test-Path $f) -and ((Get-Date) - (Get-Item $f).LastWriteTime).TotalHours -lt 12) { $c = Read-Json $f; if ($c) { return $c } }
+    if (-not $Force -and (Test-Path $f)) {
+        $c = Read-Json $f
+        # an installed CLI with no models was signed out or offline: ask again soon, not in 12 hours
+        $maxMin = 720; foreach ($t in 'agy', 'codex') { if ($c -and $c.versions.$t -and -not @($c.$t).Count) { $maxMin = 10 } }
+        if ($c -and ((Get-Date) - (Get-Item $f).LastWriteTime).TotalMinutes -lt $maxMin) { return $c }
+    }
     $m = [ordered]@{ at = (Get-Date).ToString('s'); agy = @(); codex = @(); claude = @(); versions = [ordered]@{ agy = ''; codex = ''; claude = '' } }
     if (Has 'agy') {
         # agy waits on stdin when it is not a terminal, so feed it an empty line
@@ -262,23 +267,30 @@ function Get-Limits { Read-Json (Join-Path $State 'limits.json') }
 # ---------- cleanup ----------
 # Closes the panes of finished agents and moves old records to .trio/archive, so the board stays short.
 # Memory, results and logs stay; an archived name keeps its memory and can still -Resume.
-function Invoke-Clean([switch]$Manual) {
-    $closed = 0; $archived = 0; $lost = 0
-    $live = $null
-    if (Has 'tmux') {
-        tmux has-session -t $Session 2>$null
-        if ($LASTEXITCODE -eq 0) { $live = @(tmux list-panes -s -t $Session -F '#{pane_id}' 2>$null | ForEach-Object { "$_".Trim() }) }
+# Marks agents whose pane is gone (closed by hand, or the whole session ended in a reboot) as lost.
+function Update-Lost {
+    if (-not (Has 'tmux')) { return 0 }
+    $lost = 0; $live = @()
+    tmux has-session -t $Session 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        $live = @(tmux list-panes -s -t $Session -F '#{pane_id}' 2>$null | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+        if (-not $live.Count) { return 0 }   # a live session always has a pane, so the query itself failed
     }
     foreach ($a in Get-Agents) {
+        if (-not (Is-Live $a) -or -not $a.pane -or ($live -contains $a.pane)) { continue }
         $f = Get-AgentFile $a.name
-        if (Is-Live $a) {
-            # pane closed by hand: the runner is gone, so the agent is not really running
-            $startedMin = 0; if ($a.started) { $startedMin = ((Get-Date) - [datetime]$a.started).TotalMinutes }
-            if ($live -and $live.Count -and $a.pane -and ($live -notcontains $a.pane) -and $startedMin -gt 1) {
-                $a.state = 'lost'; $a.finished = (Get-Date).ToString('s'); $a.pane = $null; Write-Json $f $a; $lost++
-            }
-            continue
-        }
+        $since = (Get-Item $f).LastWriteTime; if ($a.started) { $since = [datetime]$a.started }
+        if (((Get-Date) - $since).TotalMinutes -le 1) { continue }
+        $a.state = 'lost'; $a.finished = (Get-Date).ToString('s'); $a.pane = $null; Write-Json $f $a; $lost++
+    }
+    return $lost
+}
+function Invoke-Clean([switch]$Manual) {
+    $closed = 0; $archived = 0
+    $lost = Update-Lost
+    foreach ($a in Get-Agents) {
+        $f = Get-AgentFile $a.name
+        if (Is-Live $a) { continue }
         $mins = Finished-Minutes $a
         if ($a.pane -and ($Manual -or $mins -ge [double]$Cfg.autoClosePaneMinutes)) {
             tmux kill-pane -t $a.pane 2>$null | Out-Null
@@ -304,8 +316,12 @@ function New-Worktree([string]$n) {
     $path = Join-Path $root $n
     if (-not (Test-Path $path)) {
         New-Item -ItemType Directory -Force -Path $root | Out-Null
-        git -C $Proj worktree add -B "trio/$n" $path HEAD 2>&1 | Out-Null
-        if (-not (Test-Path $path)) { throw "git worktree add failed for $path" }
+        git -C $Proj worktree prune 2>&1 | Out-Null   # forget worktrees whose folder was deleted by hand
+        git -C $Proj show-ref --verify --quiet "refs/heads/trio/$n"
+        # keep an existing branch: resetting it to HEAD would drop the commits on it
+        if ($LASTEXITCODE -eq 0) { $out = git -C $Proj worktree add $path "trio/$n" 2>&1 }
+        else { $out = git -C $Proj worktree add -b "trio/$n" $path HEAD 2>&1 }
+        if (-not (Test-Path $path)) { throw "git worktree add failed for ${path}: $out" }
     }
     return $path
 }
@@ -356,7 +372,8 @@ $taskText
     Set-Content -Path $briefFile -Value $body -Encoding UTF8
 
     $conv = $null; $tokens = 0
-    if ($old) { $conv = $old.conversation_id; $tokens = [int]$old.tokens }
+    if ($old) { $tokens = [int]$old.tokens; if ($old.role -eq $Role) { $conv = $old.conversation_id } }   # agy and codex can't resume each other
+    if ($Resume -and -not $conv) { W "  no earlier $Role conversation for ${Name}: starting a new one" 'Yellow' }
     $agent = [ordered]@{
         name = $Name; role = $Role; model = $agentModel; effort = $Effort; mode = $Mode; sandbox = $Sandbox; cwd = $cwd
         resume = [bool]$Resume; conversation_id = $conv; tokens = $tokens
@@ -511,6 +528,21 @@ function Show-Doctor {
         if ($ok) { W '' } else { W $r.fix 'Yellow' }
     }
     W "  project  $Proj" 'DarkGray'
+    # trio reads each CLI's own output. An update can change that format, so check that it still parses.
+    W ''; W '  Checking that trio can still read each CLI...' 'DarkGray'
+    $m = Get-Models -Force
+    $checks = @()
+    if (Has 'agy') {
+        $checks += @{ t = 'agy models'; n = @($m.agy).Count; fix = 'run "agy models". Signed in? If it lists models, its format changed' }
+        $checks += @{ t = 'agy limits'; n = @(Get-AgyLimits).Count; fix = 'run "agy -p /usage". Signed in? If it shows limits, its format changed' }
+    }
+    if (Has 'codex') {
+        $checks += @{ t = 'codex models'; n = @($m.codex).Count; fix = 'run "codex debug models". If it prints JSON, its format changed' }
+        $checks += @{ t = 'codex limits'; n = @(Get-CodexLimits).Count; fix = 'normal before your first Codex run. Otherwise the session format changed' }
+    }
+    foreach ($k in $checks) {
+        if ($k.n) { W "  $(G 0x2713) " 'Green' -n; W ('{0,-14}{1} found' -f $k.t, $k.n) 'Gray' } else { W '  ! ' 'Yellow' -n; W ('{0,-14}' -f $k.t) 'Gray' -n; W $k.fix 'Yellow' }
+    }
 }
 
 function Show-Help {
@@ -587,9 +619,10 @@ switch ($Command) {
         $Names = @($Names | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         $deadline = (Get-Date).AddMinutes($TimeoutMin)
         do {
+            Update-Lost | Out-Null   # a closed pane never finishes: don't wait for it
             $pending = @($Names | Where-Object { $x = Get-Agent $_; $x -and (Is-Live $x) })
             if ($pending.Count -eq 0) { break }
-            Start-Sleep 10
+            Start-Sleep 3
         } while ((Get-Date) -lt $deadline)
         foreach ($n in $Names) {
             $x = Get-Agent $n

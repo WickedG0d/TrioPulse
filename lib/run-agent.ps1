@@ -42,11 +42,12 @@ if ($a.role -eq 'agy') {
     if ($a.model) { $argv += @('--model', $a.model) }
     if ($a.mode) { $argv += @('--mode', $a.mode) }
     if ($a.resume -and $a.conversation_id) { $argv += @('--conversation', $a.conversation_id) }
-    $final = $null
+    $final = $null; $script:events = 0; $script:denied = ''
     agy @argv 2>&1 | ForEach-Object {
         $line = "$_"
         Add-Content -Path $log -Value $line
         try { $e = $line | ConvertFrom-Json -ErrorAction Stop } catch { Write-Host $line -ForegroundColor DarkGray; return }
+        if ($e.event) { $script:events++ }
         switch ($e.event) {
             'init' { $a.conversation_id = $e.conversation_id; Save-Agent }
             'step_update' {
@@ -62,6 +63,7 @@ if ($a.role -eq 'agy') {
             }
             'result' {
                 $r = $e.result; $final = $r.response
+                $script:denied = @($r.denied_actions | Where-Object { $_ } | ForEach-Object { $_.display_name }) -join ', '
                 if ($r.conversation_id) { $a.conversation_id = $r.conversation_id }
                 if ($r.usage) { $a.tokens = [int]$a.tokens + [int]$r.usage.total_tokens }
                 $script:ok = ($r.status -eq 'SUCCESS')
@@ -73,7 +75,12 @@ if ($a.role -eq 'agy') {
     }
     if ($final) { Set-Content -Path $resultFile -Value $final -Encoding UTF8 }
     # agy reports SUCCESS even when a denied tool left it with no answer: that is a failed run
-    if (-not $final) { $ok = $false; Write-Host '=== no final answer (a denied tool? see the log)' -ForegroundColor Red }
+    if (-not $final) {
+        $ok = $false; $why = 'a denied tool? see the log'
+        if ($script:denied) { $why = "agy was denied: $($script:denied). See the log" }
+        if (-not $script:events) { $why = 'agy sent no events trio understands: is it signed in, or did an update change its output? Run trio doctor' }
+        Write-Host "=== no final answer ($why)" -ForegroundColor Red
+    }
 } else {
     # Codex. Progress goes to stderr; 2>&1 merges it so the pane shows it and the log keeps it.
     $sandbox = $a.sandbox; if (-not $sandbox) { $sandbox = 'read-only' }

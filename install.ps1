@@ -11,10 +11,10 @@ Write-Host ''
 Write-Host ''
 
 if ($env:OS -eq 'Windows_NT') {
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $userPath = "$([Environment]::GetEnvironmentVariable('Path', 'User'))"   # may be unset
     if (($userPath -split ';') -contains $here) { Write-Host "  trio is already on your PATH." -ForegroundColor Green }
     elseif (Ask "  Add $here to your user PATH so 'trio' works everywhere?") {
-        [Environment]::SetEnvironmentVariable('Path', ($userPath.TrimEnd(';') + ';' + $here), 'User')
+        [Environment]::SetEnvironmentVariable('Path', ($userPath.TrimEnd(';') + ';' + $here).TrimStart(';'), 'User')
         Write-Host '  Added. Open a new terminal to use it.' -ForegroundColor Green
     }
 } else {

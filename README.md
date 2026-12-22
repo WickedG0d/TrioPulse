@@ -1,8 +1,11 @@
-# TrioPulse
+# TrioPulse: run Claude Code, Codex and Antigravity as one AI coding team
 
-**Claude leads. Codex advises. Antigravity does the work.** Every agent runs in its own terminal pane, so you can watch it think, and one live board shows who is running, how much quota is left and which models each tool offers right now.
+[![tests](https://github.com/WickedG0d/TrioPulse/actions/workflows/tests.yml/badge.svg)](https://github.com/WickedG0d/TrioPulse/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[Features](#features) · [Requirements](#requirements) · [Install](#install) · [Quick start](#quick-start) · [Commands](#commands) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
+**Claude leads. Codex advises. Antigravity does the work.** TrioPulse is a multi-agent orchestrator for the terminal. It lets Claude Code hand work to OpenAI Codex CLI and Google Antigravity CLI (Gemini) agents that run in parallel in tmux panes, on Windows first. Every agent runs in its own terminal pane, so you can watch it think, and one live board shows who is running, how much quota is left and which models each tool offers right now.
+
+[Features](#features) · [Requirements](#requirements) · [Install](#install) · [Quick start](#quick-start) · [Commands](#commands) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [FAQ](#faq)
 
 ```
   TrioPulse  ·  my-app  ·  session trio-my-app   21:23:12
@@ -134,7 +137,7 @@ trio result -Name trace
 | `trio clean [-All] [-OlderThanHours h]` | Closes finished panes and archives finished agents |
 | `trio usage` | Prints agy and Codex limits |
 | `trio models [-Refresh]` | Lists the models each CLI offers |
-| `trio doctor` | Checks what's installed |
+| `trio doctor` | Checks what's installed, and that trio can still read each CLI's models and limits |
 
 ## How a run works
 
@@ -175,16 +178,39 @@ To replace the rules every agent gets, put your own `brief-header.md` in `<proje
 | Problem | What to do |
 |---|---|
 | `trio` is not recognized | Open a new terminal. If that fails, run `install.ps1` again |
-| A worker shows **failed** with no answer | Headless agy denies tools that need approval, including shell commands. Check `.trio/logs/<name>.log`, then brief it to use only file tools, or pass `-Mode accept-edits` or `auto` |
-| An agent shows **lost** | Its pane was closed by hand. Spawn it again, with `-Resume` to continue |
+| A worker shows **failed** with no answer | Headless agy denies tools that need approval, including shell commands and MCP tools, and that ends the run. The pane names what was denied. Check `.trio/logs/<name>.log`, then brief it to use only file tools, or pass `-Mode accept-edits` or `auto` |
+| Models, limits or results stop working after a CLI update | Run `trio doctor`. It says which CLI's output trio can no longer read |
+| An agent shows **lost** | Its pane was closed, by hand or by a restart. Spawn it again, with `-Resume` to continue |
 | Codex limits are missing or old | They come from your last Codex session. Run Codex once to refresh them |
 | Claude limits are missing | Claude Code doesn't expose them. Type `/usage` inside Claude |
 | A long `-Task` breaks on quotes | Write it to a file and use `-Brief` |
 | A new model isn't listed | Run `trio models -Refresh` |
 
-## Credits
+## FAQ
 
-TrioPulse is based on **agent-trio** by [mclovin-9917](https://github.com/mclovin-9917), used under the MIT License.
+**Can Claude Code use Codex and Gemini as subagents?**
+Yes, that is what TrioPulse does. The skill teaches Claude Code to brief them with the `trio` command, wait for them and review their results.
+
+**Do I need API keys?**
+No. TrioPulse calls the official CLIs you are already signed in to, so work counts against those plans.
+
+**Do I need all three tools?**
+No. Workers need only Antigravity and the advisor needs only Codex. You can also run `trio` by hand without Claude Code.
+
+**Does it work on Windows without WSL?**
+Yes. It runs in PowerShell, with psmux providing the tmux panes.
+
+## Tests
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1
+```
+
+The tests use stand-ins for the CLIs, so they spend no quota. They run on GitHub for every push. `trio doctor` covers the other half: whether the real CLIs on your machine still answer in a format trio can read.
+
+## Origin
+
+TrioPulse continues the agent-trio project started by [mclovin-9917](https://github.com/mclovin-9917). It is now owned and maintained by [WickedG0d](https://github.com/WickedG0d).
 
 ## License
 
