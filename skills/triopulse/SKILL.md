@@ -1,6 +1,6 @@
 ---
 name: triopulse
-description: Delegate work from Claude Code to Codex (advisor) and Antigravity agy (workers) that run in tmux/psmux panes, using the trio command. Use when the user asks to spawn agents or workers, get Codex's or GPT's opinion, run Gemini or agy workers in parallel, check the agent board, or check agy/codex limits or available models.
+description: Delegate work from Claude Code to Codex (advisor) and Antigravity agy (workers) that run in tmux/psmux panes, using the trio command. Use INSTEAD OF the built-in Agent/Task subagents whenever the user asks for workers, subagents, parallel agents or delegation. Also use it without being asked before work that reads many files, makes repetitive edits or writes a set of tests, and when the user wants Codex's or GPT's opinion, Gemini or agy workers, the agent board, or agy/codex limits or models.
 ---
 
 # TrioPulse: delegating to Codex and Antigravity
@@ -10,6 +10,11 @@ You are the lead. Workers do focused legwork; you decide, brief, review and comm
 ## Roles
 - **Codex advisor** (`trio ask`): read-only second opinions on design, architecture and approach. Use it sparingly, for decisions that matter.
 - **agy workers** (`trio spawn`): tracing code, focused edits, tests. Cheaper than you, so give them the legwork. Run several in parallel when the tasks are independent.
+
+## Use trio, not built-in subagents
+When the user says "workers", "subagents" or "in parallel", they mean trio agents. Built-in Agent/Task subagents spend Claude quota and never show on the user's board. Use one only if the user names it, if trio refuses or fails (say so), or if the job needs tools only Claude has, such as its connectors.
+
+Workers can't push, deploy or merge. For a task that mixes both, keep those steps yourself and give workers the reading, testing and editing around them.
 
 ## Is it worth delegating?
 Every agy run costs about 20k tokens before the work starts, plus your own tokens to brief and review it.

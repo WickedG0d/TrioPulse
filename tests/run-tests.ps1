@@ -47,6 +47,9 @@ try {
         }
     }
 
+    $t = Get-Content (Join-Path $root 'trio.ps1') -Raw
+    Check 'the Claude tab is told to lead with trio' ($t -match 'append-system-prompt' -and (Get-Content (Join-Path $root 'lib/lead-prompt.md') -Raw) -match 'trio spawn') ''
+
     Write-Host 'Reading the CLIs'
     Trio doctor
     Check 'doctor reads models and limits' ($out -match 'agy models\s+4 found' -and $out -match 'agy limits\s+2 found' -and $out -match 'codex models\s+2 found' -and $out -match 'codex limits\s+2 found') $out

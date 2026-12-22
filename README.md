@@ -59,7 +59,7 @@ Workers are plain CLI processes in tmux panes. Nothing is hidden, and you can sc
 - **One command per agent.** `trio spawn -Name ui -Brief brief.md` opens a pane, runs the agent and saves its final answer to `.trio/results/ui.md`.
 - **A read-only advisor.** `trio ask` gets a second opinion from Codex without letting it touch your files.
 - **Parallel coders.** `-Worktree` gives an agent its own git worktree and branch, so two workers can't trip over each other.
-- **One-shot setup.** `trio start` opens a Windows Terminal window with three tabs: Claude, Board and Shell.
+- **One-shot setup.** `trio start` opens a Windows Terminal window with three tabs: Claude, Board and Shell. The Claude tab is told that it leads the team, so it uses trio agents instead of its built-in subagents.
 
 **Keep context**
 
@@ -211,6 +211,7 @@ To replace the rules every agent gets, put your own `brief-header.md` in `<proje
 | `trio` is not recognized | Open a new terminal. If that fails, run `install.ps1` again |
 | A worker shows **failed** with no answer | Headless agy denies tools that need approval, including shell commands and MCP tools, and that ends the run. The pane names what was denied. Check `.trio/logs/<name>.log`, then brief it to use only file tools, or pass `-Mode accept-edits` or `auto` |
 | Models, limits or results stop working after a CLI update | Run `trio doctor`. It says which CLI's output trio can no longer read |
+| The board stays empty while Claude works | Claude is doing the work itself or using its built-in subagents, which the board can't show. Start Claude with `trio start`, which tells it to use trio, or say "use trio workers" |
 | An agent shows **lost** | Its pane was closed, by hand or by a restart. Spawn it again, with `-Resume` to continue |
 | Codex limits are missing or old | They come from your last Codex session. Run Codex once to refresh them |
 | Claude limits are missing | Claude Code doesn't expose them. Type `/usage` inside Claude |

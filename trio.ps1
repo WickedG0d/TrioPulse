@@ -551,13 +551,20 @@ function Show-Board([switch]$Live) {
 }
 
 # ---------- terminal launcher ----------
+# Tells the Claude tab that it leads a trio team; without this it tends to use its own subagents, which the board can't show.
+function Get-LeadCommand {
+    $prompt = Join-Path $Tool 'lib\lead-prompt.md'
+    # double quotes and line breaks don't survive every way of launching claude, so drop them
+    $call = "claude --append-system-prompt ((Get-Content -Raw -Encoding UTF8 $(Q $prompt)) -replace '`"', '' -replace '\s+', ' ')"
+    return @($Shell, '-NoExit', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($call)))
+}
 function Start-Terminal {
     Ensure-Session
     $attach = (Get-PaneCommand $PSCommandPath "-Project $(Q $Proj) attach") -split ' '
     if ($OnWindows -and (Has 'wt')) {
         $claudeDir = $Cfg.claudeDir; if (-not $claudeDir) { $claudeDir = $Proj }
         $a = @('-w', $Session)
-        if (-not $NoClaude -and (Has 'claude')) { $a += @('new-tab', '--title', 'Claude', '--suppressApplicationTitle', '-d', $claudeDir, $Shell, '-NoExit', '-Command', 'claude', ';') }
+        if (-not $NoClaude -and (Has 'claude')) { $a += @('new-tab', '--title', 'Claude', '--suppressApplicationTitle', '-d', $claudeDir) + (Get-LeadCommand) + ';' }
         $a += @('new-tab', '--title', 'Board', '--suppressApplicationTitle', '-d', $Proj) + $attach
         $a += @(';', 'new-tab', '--title', 'Shell', '-d', $Proj, $Shell, '-NoExit')
         & wt @a
