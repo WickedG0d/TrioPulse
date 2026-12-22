@@ -1,0 +1,14 @@
+{
+  "panesPerWindow": 6,
+  "keepFinished": 6,
+  "autoClosePaneMinutes": 30,
+  "archiveAfterHours": 72,
+  "limitsRefreshSeconds": 120,
+  "agyModels": [
+    "gemini-helium-{effort}",
+    "gemini-4-hydrogen-{effort}"
+  ],
+  "codexModel": "",
+  "claudeDir": "",
+  "worktreeRoot": ""
+}

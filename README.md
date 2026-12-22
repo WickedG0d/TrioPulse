@@ -1,0 +1,191 @@
+# TrioPulse
+
+**Claude leads. Codex advises. Antigravity does the work.** Every agent runs in its own terminal pane, so you can watch it think, and one live board shows who is running, how much quota is left and which models each tool offers right now.
+
+[Features](#features) · [Requirements](#requirements) · [Install](#install) · [Quick start](#quick-start) · [Commands](#commands) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
+
+```
+  TrioPulse  ·  my-app  ·  session trio-my-app   21:23:12
+
+  Limits ─────────────────────────────────────────────────────────────────────
+    agy     5h   ██████████░░  83%  resets Mon 00:31  week ███████████░  90%  resets Thu 17:24
+    codex   5h   ████████████  99%  resets Mon 02:21  week ████████████ 100%  resets Sun 21:21   as of 21:21
+    claude  type /usage inside Claude Code
+
+  Models ─────────────────────────────────────────────────────────────────────
+    agy     gemini-helium-{low,medium,high,xhigh}  gemini-4-hydrogen-{low,medium,high,xhigh}   v1.6.1
+    codex   gpt-6.3-astra  gpt-6.2-astra  gpt-6.2-sol  gpt-6.1-terra  gpt-6.1-sol  +4 more   v0.172.0
+    claude  fable  opus  sonnet  haiku   v2.1.353
+    default worker gemini-helium-high   advisor gpt-6.3-astra
+
+  Running (2) ────────────────────────────────────────────────────────────────
+    ● tests           agy   gemini-helium-high        running    4.2m   88.1k  %14
+    ● ui              agy   gemini-helium-xhigh       running    2.9m   51.3k  %15
+  Recent (3 of 41) ───────────────────────────────────────────────────────────
+    ✓ advisor         codex gpt-6.3-astra             done       1.8m   13.1k        21:02
+    ✓ trace           agy   gemini-helium-high        done       3.1m   40.2k        20:55
+    ✗ docs            agy   gemini-helium-low         failed     0.6m    9.4k        20:41
+    38 older hidden, 112 archived  (trio clean tidies up; names keep their memory)
+```
+
+## Why
+
+[Claude Code](https://claude.com/claude-code) is a great lead: it plans, writes briefs, reviews diffs and makes the calls. It is also the most expensive seat at the table. TrioPulse lets it hand the legwork to the other subscriptions you already pay for:
+
+| Seat | Tool | Good for |
+|---|---|---|
+| **Lead** | Claude Code (`claude`) | Deciding, briefing, reviewing every result, committing |
+| **Advisor** | OpenAI Codex CLI (`codex`) | Second opinions on design and approach. Read-only by default |
+| **Workers** | Google Antigravity CLI (`agy`) | Tracing code, focused edits, test writing, in parallel |
+
+Workers are plain CLI processes in tmux panes. Nothing is hidden, and you can scroll back through any pane to see exactly what an agent did.
+
+## Features
+
+**Run agents**
+
+- **One command per agent.** `trio spawn -Name ui -Brief brief.md` opens a pane, runs the agent and saves its final answer to `.trio/results/ui.md`.
+- **A read-only advisor.** `trio ask` gets a second opinion from Codex without letting it touch your files.
+- **Parallel coders.** `-Worktree` gives an agent its own git worktree and branch, so two workers can't trip over each other.
+- **One-shot setup.** `trio start` opens a Windows Terminal window with three tabs: Claude, Board and Shell.
+
+**Keep context**
+
+- **Memory per name.** Each agent name keeps a memory file that it can rewrite after every task. Name agents by speciality (`trace`, `ui`, `tests`) so what they learn about your codebase carries over.
+- **Team memory.** Every agent reads `.trio/memory/TEAM.md`, the place for facts they all need.
+- **Resume.** `-Resume` continues the agent's last conversation, so it doesn't re-read everything.
+
+**See what's going on**
+
+- **Live limits at no token cost.** Antigravity's 5-hour and weekly quota come from its local `/usage` command. Codex limits come from the last snapshot in your Codex session files, with its age shown.
+- **Live models.** When the board starts, it asks each CLI what it offers, so new versions of a model show up without a code change.
+- **A board that stays short.** Finished panes close after 30 minutes and old records are archived after 3 days. `trio clean` does both now. Names keep their memory and conversation either way.
+
+## Requirements
+
+- **PowerShell**: Windows PowerShell 5.1 (built in) or PowerShell 7 (`pwsh`)
+- **tmux**: on Windows, [psmux](https://github.com/marlocarlo/psmux) (`winget install marlocarlo.psmux`)
+- **At least one agent CLI**, signed in:
+  - Antigravity: `winget install Google.AntigravityCLI`, then `agy login`
+  - Codex: `npm install -g @openai/codex`, then `codex login`
+  - Claude Code: see [claude.com/claude-code](https://claude.com/claude-code)
+- **Optional:** git (project root and worktrees), Windows Terminal (`trio start`)
+
+The original project was tested on Windows 10 with Windows PowerShell 5.1, psmux 3.4, agy 1.6, Codex CLI 0.172 and Claude Code 2.1. macOS and Linux (pwsh and tmux) should work through the `trio` shell shim but are untested so far. Reports are welcome.
+
+## Install
+
+```powershell
+git clone https://github.com/WickedG0d/TrioPulse.git
+cd TrioPulse
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+The installer checks what you have, then asks before each change:
+
+1. Adding this folder to your user PATH, so `trio` works everywhere. Open a new terminal afterwards.
+2. Copying the Claude Code skill to `~/.claude/skills/triopulse`, so Claude knows how to delegate.
+
+Pass `-Yes` to accept both. Run `trio doctor` at any time to check your tools again. Keep the cloned folder: `trio` runs from it.
+
+On macOS or Linux, link the `trio` file into a folder on your PATH.
+
+### On a second machine
+
+Repeat the steps above and sign in to each CLI there. Git does not carry over two things, so copy them by hand if you want them:
+
+- `config.json`, your global settings
+- `<project>/.trio/`, which holds a project's agent memory, results and logs. Copy only `.trio/memory/` to bring what the agents have learned.
+
+### Updating
+
+Run `git pull` in the TrioPulse folder, then run `install.ps1` again to refresh the skill.
+
+## Quick start
+
+```powershell
+cd C:\code\my-app          # any project; trio uses its git root
+trio start                   # Claude, Board and Shell tabs
+```
+
+Then just ask Claude, for example: *"get Codex's opinion on the cache design, and have two agy workers write the missing tests"*. With the skill installed, Claude writes the briefs, spawns the agents, waits for them and reviews the results.
+
+You can also drive it by hand:
+
+```powershell
+trio spawn -Name trace -Mode plan -Task "Find every place that writes the session cookie. Change no files."
+trio ask   -Task "Is a write-through cache the right call for the user profile? Read src/profile first."
+trio wait  -Names trace,advisor
+trio result -Name trace
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `trio start [-NoClaude]` | Opens Windows Terminal with Claude, Board and Shell tabs (elsewhere: attaches the board) |
+| `trio attach` | Opens the board in this terminal. `Ctrl+b n` / `p` switch windows, `Ctrl+b d` leaves |
+| `trio spawn -Name n -Task "..." \| -Brief f.md` | Starts a worker. Options: `-Role agy\|codex`, `-Model`, `-Effort low..max`, `-Mode plan\|accept-edits\|auto`, `-Sandbox`, `-Worktree`, `-Resume` |
+| `trio ask -Task "..."` | Asks the Codex advisor (read-only; name `advisor` unless `-Name`) |
+| `trio wait -Names a,b [-TimeoutMin 60]` | Waits until they finish; exits 2 on timeout |
+| `trio result -Name n` | Prints the agent's final message |
+| `trio stop -Name n` | Kills its pane and marks it stopped |
+| `trio status` | Prints the board once (Claude reads this) |
+| `trio clean [-All] [-OlderThanHours h]` | Closes finished panes and archives finished agents |
+| `trio usage` | Prints agy and Codex limits |
+| `trio models [-Refresh]` | Lists the models each CLI offers |
+| `trio doctor` | Checks what's installed |
+
+## How a run works
+
+1. trio writes a brief to `.trio/briefs/<name>-<time>.md`. It holds the shared rules (`lib/brief-header.md`), the team memory, the agent's own memory and your task.
+2. It opens a pane (up to 6 per window, tiled) and runs `lib/run-agent.ps1`. The runner calls `agy -p` (streaming JSON, rendered live) or `codex exec`.
+3. The final message lands in `.trio/results/<name>.md` and the full log in `.trio/logs/<name>.log`.
+4. The agent's `## Memory` section replaces `.trio/memory/<name>.md`, unless it says `unchanged`. `.trio/memory/TEAM.md` is shared by everyone, and you or Claude curate it.
+
+`.trio/` contains its own `.gitignore`, so it never reaches your repo.
+
+## Configuration
+
+Copy `config.example.json` to `config.json` next to `trio.ps1` for global settings, or to `<project>/.trio/config.json` for one project:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `agyModels` | `["gemini-helium-{effort}", "gemini-4-hydrogen-{effort}"]` | Worker model preference. The first one the CLI offers wins |
+| `codexModel` | first listed model | Advisor model |
+| `panesPerWindow` | 6 | Panes before a new `agentsN` window opens |
+| `keepFinished` | 6 | Finished agents shown on the board |
+| `autoClosePaneMinutes` | 30 | Finished panes close after this |
+| `archiveAfterHours` | 72 | Finished records move to `.trio/archive` after this |
+| `limitsRefreshSeconds` | 120 | How often the board refreshes limits |
+| `claudeDir` | project root | Folder the Claude tab starts in |
+| `worktreeRoot` | `<project>-trio` next to the project | Where `-Worktree` checkouts go |
+
+To replace the rules every agent gets, put your own `brief-header.md` in `<project>/.trio/`.
+
+## Safety
+
+- Agents are told never to commit, push or deploy. **That is a rule in the brief, not a sandbox.** Review every diff before you commit.
+- The Codex advisor runs in Codex's `read-only` sandbox unless you pass `-Sandbox workspace-write`.
+- `-Mode auto` lets a worker act with fewer checks. Pair it with `-Worktree` to keep its edits on a separate branch.
+- Briefs and logs in `.trio/` can hold your code and prompts. That folder ignores itself in git, but take care when you copy it.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| `trio` is not recognized | Open a new terminal. If that fails, run `install.ps1` again |
+| A worker shows **failed** with no answer | Headless agy denies tools that need approval, including shell commands. Check `.trio/logs/<name>.log`, then brief it to use only file tools, or pass `-Mode accept-edits` or `auto` |
+| An agent shows **lost** | Its pane was closed by hand. Spawn it again, with `-Resume` to continue |
+| Codex limits are missing or old | They come from your last Codex session. Run Codex once to refresh them |
+| Claude limits are missing | Claude Code doesn't expose them. Type `/usage` inside Claude |
+| A long `-Task` breaks on quotes | Write it to a file and use `-Brief` |
+| A new model isn't listed | Run `trio models -Refresh` |
+
+## Credits
+
+TrioPulse is based on **agent-trio** by [mclovin-9917](https://github.com/mclovin-9917), used under the MIT License.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

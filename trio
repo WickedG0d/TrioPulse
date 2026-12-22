@@ -1,0 +1,3 @@
+#!/usr/bin/env sh
+# trio for macOS / Linux (needs PowerShell 7: pwsh)
+exec pwsh -NoProfile -File "$(dirname "$0")/trio.ps1" "$@"
