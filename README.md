@@ -194,8 +194,14 @@ Copy `config.example.json` to `config.json` next to `trio.ps1` for global settin
 | `limitsRefreshSeconds` | 120 | How often the board refreshes limits |
 | `claudeDir` | project root | Folder the Claude tab starts in |
 | `worktreeRoot` | `<project>-trio` next to the project | Where `-Worktree` checkouts go |
+| `session` | `trio-<project>` | tmux session name. Give each project its own |
+| `briefHeader` | `lib/brief-header.md` | Your own rules file for every brief |
 
-To replace the rules every agent gets, put your own `brief-header.md` in `<project>/.trio/`.
+Relative paths are resolved from the project root.
+
+To replace the rules every agent gets, set `briefHeader`, or put your own `brief-header.md` in `<project>/.trio/`.
+
+To share one setup with everyone on a project, copy `trio.ps1`, `lib/` and a `config.json` into a folder of that repo, for example `scripts/trio/`, and commit them.
 
 ## Safety
 
