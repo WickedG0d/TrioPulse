@@ -88,6 +88,8 @@ $Cfg = @{
     resultLines          = 30
     claudeDir            = ''
     worktreeRoot         = ''
+    session              = ''
+    briefHeader          = ''
 }
 foreach ($p in (Join-Path $Tool 'config.json'), (Join-Path $State 'config.json')) {
     $j = Read-Json $p
@@ -97,6 +99,10 @@ $leaf = ((Split-Path -Leaf $Proj).ToLower() -replace '[^a-z0-9]+', '-').Trim('-'
 if ($leaf.Length -gt 24) { $leaf = $leaf.Substring(0, 24).Trim('-') }
 if (-not $leaf) { $leaf = 'project' }
 $Session = "trio-$leaf"
+# tmux reads dots and colons in a session name as window and pane separators
+if ($Cfg.session) { $Session = $Cfg.session -replace '[^\w-]+', '-' }
+# paths in the config may be relative to the project
+function Resolve-InProject([string]$p) { if (-not $p) { return '' }; if ([IO.Path]::IsPathRooted($p)) { return $p }; return [IO.Path]::GetFullPath((Join-Path $Proj $p)) }
 
 # ---------- agents ----------
 function Get-AgentFile([string]$n) { Join-Path $State "agents\$n.json" }
@@ -365,7 +371,7 @@ function Invoke-Clean([switch]$Manual) {
 
 # ---------- spawn ----------
 function New-Worktree([string]$n) {
-    $root = $Cfg.worktreeRoot
+    $root = Resolve-InProject $Cfg.worktreeRoot
     if (-not $root) { $root = Join-Path (Split-Path -Parent $Proj) "$(Split-Path -Leaf $Proj)-trio" }
     $path = Join-Path $root $n
     if (-not (Test-Path $path)) {
@@ -405,7 +411,9 @@ function Start-Agent {
 
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $briefFile = Join-Path $State "briefs\$Name-$stamp.md"
-    $headerFile = Join-Path $State 'brief-header.md'
+    $headerFile = Resolve-InProject $Cfg.briefHeader
+    if ($headerFile -and -not (Test-Path $headerFile)) { throw "briefHeader not found: $headerFile" }
+    if (-not $headerFile) { $headerFile = Join-Path $State 'brief-header.md' }
     if (-not (Test-Path $headerFile)) { $headerFile = Join-Path $Tool 'lib\brief-header.md' }
     $where = "Your working directory is $cwd."
     if ($cwd -ne $Proj) { $where += " It is your own git worktree on branch trio/$Name; change files only there." }
@@ -567,7 +575,7 @@ function Start-Terminal {
     Ensure-Session
     $attach = (Get-PaneCommand $PSCommandPath "-Project $(Q $Proj) attach") -split ' '
     if ($OnWindows -and (Has 'wt')) {
-        $claudeDir = $Cfg.claudeDir; if (-not $claudeDir) { $claudeDir = $Proj }
+        $claudeDir = Resolve-InProject $Cfg.claudeDir; if (-not $claudeDir) { $claudeDir = $Proj }
         $a = @('-w', $Session)
         if (-not $NoClaude -and (Has 'claude')) { $a += @('new-tab', '--title', 'Claude', '--suppressApplicationTitle', '-d', $claudeDir) + (Get-LeadCommand) + ';' }
         $a += @('new-tab', '--title', 'Board', '--suppressApplicationTitle', '-d', $Proj) + $attach

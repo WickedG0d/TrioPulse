@@ -128,6 +128,24 @@ try {
     Trio spawn -Name ui -Worktree -Task x; $pane = Run-Pane
     Check 'a deleted worktree comes back with its commits' ((Test-Path $wt) -and (git -C $wt rev-parse HEAD) -eq $sha) $out
 
+    Write-Host 'Project config'
+    $cfgFile = Join-Path $state 'config.json'
+    Set-Content (Join-Path $proj 'team-rules.md') 'RULE: be kind'
+    Set-Content $cfgFile '{"session":"my.team:1","briefHeader":"team-rules.md","worktreeRoot":"../lanes","claudeDir":".."}'
+    Trio status
+    Check 'session sets the tmux session name, made safe for tmux' ($out -match 'session my-team-1\s') $out
+    Trio spawn -Name lane -Worktree -Task x; $pane = Run-Pane
+    Check 'briefHeader replaces the rules' ((& $brief lane) -match 'RULE: be kind') $out
+    Check 'worktreeRoot is relative to the project' ((Agent lane).cwd -eq (Join-Path (Join-Path $tmp 'lanes') 'lane') -and (Test-Path (Agent lane).cwd)) (Agent lane).cwd
+    if ($env:OS -eq 'Windows_NT') {
+        Trio start; $wtArgs = Get-Content (Join-Path $tmp 'wt-args.txt') -Raw
+        Check 'claudeDir is relative to the project' ($wtArgs -match ('--title Claude --suppressApplicationTitle -d ' + [regex]::Escape($tmp) + '\\? (powershell|pwsh) ')) $wtArgs
+    }
+    Set-Content $cfgFile '{"briefHeader":"missing.md"}'
+    Trio spawn -Name norules -Task x
+    Check 'a missing briefHeader stops the spawn' ($out -match 'briefHeader not found' -and -not (Test-Path (AgentPath norules))) $out
+    Remove-Item $cfgFile, (Join-Path $proj 'team-rules.md')
+
     Write-Host 'Cleaning'
     Trio clean
     Check 'clean archives finished agents and keeps memory' (-not (Test-Path (AgentPath trace)) -and (Test-Path (Join-Path $state 'archive/trace.json')) -and (Test-Path (Join-Path $state 'memory/trace.md'))) $out
