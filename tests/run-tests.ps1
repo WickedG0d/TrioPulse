@@ -58,6 +58,12 @@ try {
     Check 'models are parsed, hidden ones dropped' ("$($m.agy[0]) $($m.codex -join ',') $($m.claude[0])" -eq 'gemini-helium-high gpt-a,gpt-b fable') ($m | ConvertTo-Json)
     Trio usage
     Check 'usage shows what is left' ($out -match '5h\s+83\s?%' -and $out -match 'codex.*5h\s+75\s?%' -and $out -match 'codex.*week\s+60\s?%') $out
+    $later = Join-Path $env:CODEX_HOME 'sessions/2030/01/01'; New-Item -ItemType Directory -Force $later | Out-Null
+    1..20 | ForEach-Object { Set-Content (Join-Path $later "$_.jsonl") '{"payload":{"rate_limits":null}}' }
+    Set-Content (Join-Path $later 'empty.jsonl') '{"payload":{"rate_limits":{"primary":null,"secondary":null}}}'
+    Trio usage
+    Check 'codex limits are found behind newer sessions without any' ($out -match 'codex.*5h\s+75\s?%' -and $out -match 'codex.*week\s+60\s?%') $out
+    Remove-Item -Recurse $later
     $env:FAKE_BROKEN = '1'; Trio doctor; $env:FAKE_BROKEN = $null
     Check 'doctor notices a changed CLI format' (([regex]::Matches($out, 'format changed')).Count -ge 3) $out
 

@@ -230,18 +230,10 @@ function Get-CodexLimits {
     $root = $env:CODEX_HOME; if (-not $root) { $root = Join-Path $HOME '.codex' }
     $dir = Join-Path $root 'sessions'
     if (-not (Test-Path $dir)) { return @() }
-    $files = @()
-    foreach ($y in (Get-ChildItem $dir -Directory | Sort-Object Name -Descending)) {
-        foreach ($mo in (Get-ChildItem $y.FullName -Directory | Sort-Object Name -Descending)) {
-            foreach ($d in (Get-ChildItem $mo.FullName -Directory | Sort-Object Name -Descending)) {
-                $files = @(Get-ChildItem $d.FullName -Filter '*.jsonl' | Sort-Object LastWriteTime -Descending)
-                if ($files.Count) { break }
-            }
-            if ($files.Count) { break }
-        }
-        if ($files.Count) { break }
-    }
-    foreach ($f in ($files | Select-Object -First 3)) {
+    # Short or failed sessions record no limits, and there can be many in a row, so keep looking back.
+    # Stop after 8 days: by then even the weekly window has reset.
+    $files = Get-ChildItem $dir -Recurse -File -Filter '*.jsonl' | Where-Object { $_.LastWriteTime -gt (Get-Date).AddDays(-8) } | Sort-Object LastWriteTime -Descending
+    foreach ($f in $files) {
         # Get-Content -Tail crawls on multi-MB files with long lines; read the last chunk of bytes instead
         $lines = @()
         foreach ($kb in 256, 4096) {
@@ -251,13 +243,13 @@ function Get-CodexLimits {
                 $buf = New-Object byte[] $n; [void]$fs.Read($buf, 0, $n)
             } finally { $fs.Dispose() }
             $lines = @([Text.Encoding]::UTF8.GetString($buf) -split '\r?\n')
-            if ($lines -match '"rate_limits":\{') { break }
+            if ($n -eq $f.Length -or $lines -match '"rate_limits":\{') { break }
         }
         for ($i = $lines.Count - 1; $i -ge 0; $i--) {
             if ($lines[$i] -notmatch '"rate_limits":\{') { continue }
             try { $o = $lines[$i] | ConvertFrom-Json } catch { continue }
             $rl = $o.payload.rate_limits; if (-not $rl) { $rl = $o.rate_limits }
-            if (-not $rl) { continue }
+            if (-not $rl.primary -and -not $rl.secondary) { continue }
             $asOf = $f.LastWriteTime; if ($o.timestamp) { $asOf = [datetime]$o.timestamp }
             foreach ($k in 'primary', 'secondary') {
                 $x = $rl.$k; if (-not $x) { continue }
@@ -615,7 +607,7 @@ function Show-Doctor {
     }
     if (Has 'codex') {
         $checks += @{ t = 'codex models'; n = @($m.codex).Count; fix = 'run "codex debug models". If it prints JSON, its format changed' }
-        $checks += @{ t = 'codex limits'; n = @(Get-CodexLimits).Count; fix = 'normal before your first Codex run. Otherwise the session format changed' }
+        $checks += @{ t = 'codex limits'; n = @(Get-CodexLimits).Count; fix = 'normal if you have not used Codex in the last week. Otherwise the session format changed' }
     }
     foreach ($k in $checks) {
         if ($k.n) { W "  $(G 0x2713) " 'Green' -n; W ('{0,-14}{1} found' -f $k.t, $k.n) 'Gray' } else { W '  ! ' 'Yellow' -n; W ('{0,-14}' -f $k.t) 'Gray' -n; W $k.fix 'Yellow' }

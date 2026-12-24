@@ -220,7 +220,7 @@ To share one setup with everyone on a project, copy `trio.ps1`, `lib/` and a `co
 | Models, limits or results stop working after a CLI update | Run `trio doctor`. It says which CLI's output trio can no longer read |
 | The board stays empty while Claude works | Claude is doing the work itself or using its built-in subagents, which the board can't show. Start Claude with `trio start`, which tells it to use trio, or say "use trio workers" |
 | An agent shows **lost** | Its pane was closed, by hand or by a restart. Spawn it again, with `-Resume` to continue |
-| Codex limits are missing or old | They come from your last Codex session. Run Codex once to refresh them |
+| Codex limits are missing or old | They come from your last Codex session that recorded them, up to 8 days back. Run Codex once to refresh them |
 | Claude limits are missing | Claude Code doesn't expose them. Type `/usage` inside Claude |
 | A long `-Task` breaks on quotes | Write it to a file and use `-Brief` |
 | `Not started`: only a few percent left | The low-limit guard. Wait for the reset, or pass `-Force` |

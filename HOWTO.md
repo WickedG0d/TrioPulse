@@ -35,7 +35,7 @@ Open a new terminal and check that everything works:
 trio doctor
 ```
 
-Every line should have a tick. `codex limits` may show `!` until you have used Codex once.
+Every line should have a tick. `codex limits` may show `!` if you haven't used Codex in the last week.
 
 ## 2. Start working
 
