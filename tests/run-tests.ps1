@@ -49,6 +49,7 @@ try {
 
     $t = Get-Content (Join-Path $root 'trio.ps1') -Raw
     Check 'the Claude tab is told to lead with trio' ($t -match 'append-system-prompt' -and (Get-Content (Join-Path $root 'lib/lead-prompt.md') -Raw) -match 'trio spawn') ''
+    Check 'trio is the default for every prompt' ((Get-Content (Join-Path $root 'lib/lead-prompt.md') -Raw) -match 'default for every prompt' -and (Get-Content (Join-Path $root 'lib/default-rule.md') -Raw) -match '(?s)^<!-- TRIOPULSE DEFAULT START -->.*<!-- TRIOPULSE DEFAULT END -->') ''
 
     Write-Host 'Reading the CLIs'
     Trio doctor

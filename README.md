@@ -104,8 +104,9 @@ The installer checks what you have, then asks before each change:
 
 1. Adding its `bin` folder to your user PATH, so `trio` works everywhere. Open a new terminal afterwards.
 2. Copying the Claude Code skill to `~/.claude/skills/triopulse`, so Claude knows how to delegate.
+3. Adding a marked section to `~/.claude/CLAUDE.md` that makes TrioPulse the default for every prompt, in every project. Say no if you'd rather ask for workers yourself, or delete the section later to turn it off.
 
-Pass `-Yes` to accept both. Run `trio doctor` at any time to check your tools again. Keep the cloned folder: `trio` runs from it.
+Pass `-Yes` to accept all three. Run `trio doctor` at any time to check your tools again. Keep the cloned folder: `trio` runs from it.
 
 On macOS or Linux, link `bin/trio` into a folder on your PATH.
 
@@ -127,7 +128,7 @@ Repeat the steps above and sign in to each CLI there. Git does not carry over tw
 
 ### Updating
 
-Run `git pull` in the TrioPulse folder, then run `install.ps1` again to refresh the skill.
+Run `git pull` in the TrioPulse folder, then run `install.ps1` again to refresh the skill and the default section.
 
 ## Quick start
 

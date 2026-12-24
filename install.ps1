@@ -36,5 +36,18 @@ if (Ask "  Install the Claude Code skill to $skillDst (teaches Claude to delegat
     Write-Host '  Skill installed.' -ForegroundColor Green
 }
 
+# A marked block, so running the installer again replaces it and never touches the rest of the file.
+$claudeMd = Join-Path $HOME '.claude\CLAUDE.md'
+if (Ask "  Make TrioPulse the default process for every Claude Code prompt (adds a section to $claudeMd)?") {
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    $rule = [IO.File]::ReadAllText((Join-Path $here 'lib\default-rule.md'), $utf8).Trim()
+    $old = if (Test-Path $claudeMd) { [IO.File]::ReadAllText($claudeMd, $utf8) } else { '' }
+    $rest = [regex]::Replace($old, '(?s)\s*<!-- TRIOPULSE DEFAULT START -->.*?<!-- TRIOPULSE DEFAULT END -->', '').TrimEnd()
+    $new = if ($rest) { "$rest`n`n$rule`n" } else { "$rule`n" }
+    New-Item -ItemType Directory -Force -Path (Split-Path $claudeMd) | Out-Null
+    [IO.File]::WriteAllText($claudeMd, $new, $utf8)
+    Write-Host '  TrioPulse is now the default. Delete that section to turn it off.' -ForegroundColor Green
+}
+
 Write-Host ''
 Write-Host '  Next: sign in to each CLI once (agy login, codex login, claude), then in any project run:  trio start' -ForegroundColor Cyan

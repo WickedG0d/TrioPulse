@@ -58,6 +58,8 @@ In the Claude tab, ask in plain words:
 
 > Use two workers in separate worktrees: one writes the missing API tests, the other updates the docs.
 
+TrioPulse is the default: Claude follows this process for every prompt, so you don't have to type `/triopulse`. Outside `trio start`, that needs the section `install.ps1` adds to `~/.claude/CLAUDE.md`.
+
 Claude decides when a job is big enough for a worker. To be sure it uses one, say **"use trio workers"**. Small jobs it does itself, and those don't show on the board.
 
 Claude writes the instructions, starts the agents, waits, and checks their work. To watch the agents, open the Board tab and press `Ctrl+b` then `n` for the next window.

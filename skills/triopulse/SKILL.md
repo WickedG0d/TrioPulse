@@ -1,6 +1,6 @@
 ---
 name: triopulse
-description: Delegate work from Claude Code to Codex (advisor) and Antigravity agy (workers) that run in tmux/psmux panes, using the trio command. Use INSTEAD OF the built-in Agent/Task subagents whenever the user asks for workers, subagents, parallel agents or delegation. Also use it without being asked before work that reads many files, makes repetitive edits or writes a set of tests, and when the user wants Codex's or GPT's opinion, Gemini or agy workers, the agent board, or agy/codex limits or models.
+description: Delegate work from Claude Code to Codex (advisor) and Antigravity agy (workers) that run in tmux/psmux panes, using the trio command. Use INSTEAD OF the built-in Agent/Task subagents whenever the user asks for workers, subagents, parallel agents or delegation. This is the default process: follow it for every prompt without being asked, above all before work that reads many files, makes repetitive edits or writes a set of tests, and when the user wants Codex's or GPT's opinion, Gemini or agy workers, the agent board, or agy/codex limits or models.
 ---
 
 # TrioPulse: delegating to Codex and Antigravity
@@ -10,6 +10,9 @@ You are the lead. Workers do focused legwork; you decide, brief, review and comm
 ## Roles
 - **Codex advisor** (`trio ask`): read-only second opinions on design, architecture and approach. Use it sparingly, for decisions that matter.
 - **agy workers** (`trio spawn`): tracing code, focused edits, tests. Cheaper than you, so give them the legwork. Run several in parallel when the tasks are independent.
+
+## Default for every prompt
+The user doesn't have to type `/triopulse`. For each prompt, first decide what workers can do, using "Is it worth delegating?" below, then follow the workflow. Quick questions and small edits stay with you.
 
 ## Use trio, not built-in subagents
 When the user says "workers", "subagents" or "in parallel", they mean trio agents. Built-in Agent/Task subagents spend Claude quota and never show on the user's board. Use one only if the user names it, if trio refuses or fails (say so), or if the job needs tools only Claude has, such as its connectors.
